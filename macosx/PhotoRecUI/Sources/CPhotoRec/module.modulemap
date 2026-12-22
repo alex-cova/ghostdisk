@@ -1,0 +1,5 @@
+module CPhotoRec {
+    header "photorec_bridge.h"
+    link "photoreccore"
+    export *
+}

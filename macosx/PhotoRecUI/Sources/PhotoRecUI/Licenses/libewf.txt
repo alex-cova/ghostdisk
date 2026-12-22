@@ -1,0 +1,6 @@
+libewf is not included in this Mac build of GhostDisk.
+
+When a TestDisk or PhotoRec build links libewf, that library is licensed under the GNU Lesser General Public License, version 3 or later.
+
+https://www.gnu.org/licenses/lgpl-3.0.html
+https://github.com/libyal/libewf

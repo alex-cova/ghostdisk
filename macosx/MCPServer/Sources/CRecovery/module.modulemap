@@ -1,0 +1,5 @@
+module CRecovery {
+    header "../../../PhotoRecCore/include/photorec_bridge.h"
+    header "../../../TestDiskCore/include/testdisk_bridge.h"
+    export *
+}

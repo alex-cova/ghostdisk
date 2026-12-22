@@ -1,0 +1,33 @@
+enum PhotoRecDesign {
+    static let cornerRadius: Double = 8
+    static let sectionSpacing: Double = 12
+    static let contentPadding: Double = 16
+    static let dropStrokeWidth: Double = 3
+    static let dropPadding: Double = 8
+    static let partitionTableMinHeight: Double = 160
+    static let statsTableMinHeight: Double = 120
+    static let logMinHeight: Double = 80
+    static let logMaxHeight: Double = 160
+    static let formatExtensionWidth: Double = 72
+    static let formatsMinWidth: Double = 520
+    static let formatsMinHeight: Double = 480
+    static let aboutMinWidth: Double = 480
+    static let aboutMinHeight: Double = 360
+    static let licensesMinWidth: Double = 780
+    static let licensesMinHeight: Double = 540
+    static let licensesSidebarWidth: Double = 260
+    static let windowMinWidth: Double = 860
+    static let windowMinHeight: Double = 640
+    static let emptyPartitionMinHeight: Double = 120
+    static let rowSpacing: Double = 8
+    static let pickerMaxWidth: Double = 320
+    static let filterMaxWidth: Double = 240
+    static let fileListMinWidth: Double = 280
+    static let previewMinWidth: Double = 210
+    static let previewIdealWidth: Double = 260
+    static let presetMinWidth: Double = 96
+    static let sidebarWidth: Double = 260
+    static let blockMapHeight: Double = 90
+    static let tableHeaderHeight: Double = 32
+    static let tableRowHeight: Double = 26
+}

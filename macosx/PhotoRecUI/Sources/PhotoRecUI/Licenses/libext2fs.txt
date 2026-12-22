@@ -1,0 +1,6 @@
+libext2fs is not included in this Mac build of GhostDisk.
+
+When a TestDisk or PhotoRec build links libext2fs from e2fsprogs, that library is licensed under the GNU Lesser General Public License.
+
+https://www.gnu.org/licenses/lgpl.html
+https://e2fsprogs.sourceforge.net/
