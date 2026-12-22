@@ -1,6 +1,72 @@
 # GhostDisk
 
-[Build the native macOS app](macosx/README.md) for interactive recovery. The [MCP server](macosx/MCPServer/README.md) uses the same recovery engines.
+Native macOS app for recovering lost files (PhotoRec) and lost partitions (TestDisk). The [MCP server](macosx/MCPServer/README.md) uses the same recovery engines.
+
+![GhostDisk showing the Recover Files screen for a disk image](screenshots/screenshot-1.png)
+
+## Requirements
+
+- Apple Silicon Mac with macOS 27 or later
+- Homebrew is needed only to build the app, not to run the packaged `GhostDisk.app`
+
+## Build
+
+```bash
+brew install pkgconf gettext jpeg-turbo
+macosx/build_all.sh
+```
+
+The app is created at `macosx/dist/GhostDisk.app`. See [macosx/README.md](macosx/README.md) for details.
+
+## Run
+
+```bash
+open macosx/dist/GhostDisk.app
+```
+
+### Run with sudo
+
+If the app can't access a disk, run it as root from the repository folder:
+
+```bash
+sudo -H macosx/dist/GhostDisk.app/Contents/MacOS/GhostDisk
+```
+
+If you copied the app to Applications, use `/Applications/GhostDisk.app/Contents/MacOS/GhostDisk`.
+
+When run this way, the logs are in `/var/root/Library/Application Support/PhotoRec`, and recovered files are owned by `root`.
+
+## Disk permissions
+
+As an alternative to `sudo`, you can give your user access to one disk. Find its identifier first (the examples use `disk7`):
+
+```bash
+diskutil list
+```
+
+**Read only** (enough to recover files):
+
+```bash
+sudo chmod o+r /dev/disk7 /dev/rdisk7
+```
+
+**Read and write** (needed for TestDisk to write partition tables or repair boot sectors):
+
+```bash
+sudo chmod o+rw /dev/disk7 /dev/rdisk7
+```
+
+To remove the access again:
+
+```bash
+sudo chmod o-rw /dev/disk7 /dev/rdisk7
+```
+
+> **Warning:** these commands apply to every user and program on the Mac, not only GhostDisk. With write access, any of them can destroy the data on that disk. Check the identifier carefully, and remove the access when you finish. It can also reset when the disk is reconnected or the Mac restarts.
+
+Partitions have their own device files (for example `/dev/disk7s1`), so change those too if you need to open a single partition. Save recovered files to a different disk from the one you are recovering.
+
+## Command-line tools
 
 The separate command-line build (`./configure && make`) provides `fidentify`, scripted `photorec /cmd` and `testdisk /cmd`, and `testdisk /list`. Interactive menus and the `inter` command have been retired. Commands that require a prompt fail without confirmation. Existing explicit write commands can still modify disks.
 
