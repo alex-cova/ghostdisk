@@ -2,6 +2,9 @@ import SwiftUI
 
 struct RecoveryFilterView: View {
     @Environment(RecoveryModel.self) private var model
+    /// The size as typed. A formatted number field saves only on Return or when it
+    /// loses focus, so a scan started right after typing would use the old size.
+    @State private var sizeText = ""
 
     var body: some View {
         @Bindable var model = model
@@ -38,7 +41,11 @@ struct RecoveryFilterView: View {
             if model.skipSmallFiles {
                 HStack {
                     Text("Smaller than")
-                    TextField("Size", value: $model.minimumSize, format: .number)
+                    TextField("Size", text: $sizeText)
+                        .onAppear { sizeText = model.minimumSize.formatted(.number) }
+                        .onChange(of: sizeText) {
+                            model.minimumSize = (try? Double(sizeText, format: .number)) ?? 0
+                        }
                         .labelsHidden()
                         .multilineTextAlignment(.trailing)
                         .frame(width: PhotoRecDesign.presetMinWidth)
@@ -59,9 +66,9 @@ struct RecoveryFilterView: View {
 
     private var presets: some View {
         ForEach(FileTypePreset.allCases) { preset in
-            let isOn = model.keepExtensions == preset.extensions
-            FilterChip(title: preset.rawValue, symbol: preset.symbol, isOn: isOn) {
-                model.keepExtensions = preset.extensions
+            FilterChip(title: preset.rawValue, symbol: preset.symbol,
+                       isOn: preset.isSelected(in: model.keepExtensions)) {
+                model.keepExtensions = preset.toggled(in: model.keepExtensions)
             }
         }
     }

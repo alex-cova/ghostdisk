@@ -6,15 +6,15 @@ struct RecoveredTableView: View {
 
     var body: some View {
         @Bindable var list = model.recovered
-        Table(list.visible, selection: $list.selection) {
-            TableColumn("Name") { file in
+        Table(list.visible, selection: $list.selection, sortOrder: $list.sortOrder) {
+            TableColumn("Name", value: \.name) { file in
                 Label(file.name, systemImage: RecoveryCategory.matching(file.type).symbol).lineLimit(1)
             }
-            TableColumn("Type") { file in
+            TableColumn("Type", value: \.type) { file in
                 Text(file.type).foregroundStyle(.secondary)
             }
             .width(60)
-            TableColumn("Size") { file in
+            TableColumn("Size", value: \.size) { file in
                 Text(file.size, format: .byteCount(style: .file))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)

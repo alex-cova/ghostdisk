@@ -204,6 +204,7 @@ final class RecoveryModel {
         guard let session, !isRecovering, !isRefreshing else { return }
         isRefreshing = true
         statusMessage = "Scanning disks…"
+        let previous = disks.first { $0.id == selectedDiskID }.map { (device: $0.device, serial: $0.serial) }
         let diskSession = session
         // photorec_refresh_disks blocks on disk I/O, so it must leave the main actor.
         let count = await Task.detached(priority: .userInitiated) {
@@ -214,7 +215,7 @@ final class RecoveryModel {
             statusMessage = "Could not refresh disks while recovery is running."
             return
         }
-        await reloadDiskList(preferredIndex: 0)
+        await reloadDiskList(preferredIndex: 0, keeping: previous)
         if disks.isEmpty {
             partitions = []
             selectedDiskID = nil
@@ -791,7 +792,7 @@ final class RecoveryModel {
         }
     }
 
-    private func reloadDiskList(preferredIndex: Int) async {
+    private func reloadDiskList(preferredIndex: Int, keeping previous: (device: String, serial: String)? = nil) async {
         guard let session else { return }
         let count = photorec_disk_count(session)
         var rows: [DiskRow] = []
@@ -813,7 +814,8 @@ final class RecoveryModel {
             selectedPartitionID = nil
             return
         }
-        await loadDisk(min(max(preferredIndex, 0), rows.count - 1))
+        let kept = previous.flatMap { DiskCatalog.index(of: $0, in: rows.map { (device: $0.device, serial: $0.serial) }) }
+        await loadDisk(kept ?? min(max(preferredIndex, 0), rows.count - 1))
     }
 
     private static func latestRecoveryFolder(in destination: URL) -> URL? {

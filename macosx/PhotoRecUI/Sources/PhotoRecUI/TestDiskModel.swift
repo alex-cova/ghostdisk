@@ -212,6 +212,7 @@ final class TestDiskModel {
         guard let session, !isEngineBusy else { return }
         isRefreshing = true
         statusMessage = "Scanning disks…"
+        let previous = disks.first { $0.id == selectedDiskID }.map { (device: $0.device, serial: $0.serial) }
         let diskSession = session
         let count = await Task.detached(priority: .userInitiated) {
             Int(testdisk_refresh_disks(diskSession))
@@ -229,6 +230,12 @@ final class TestDiskModel {
             statusMessage = "No disks detected. Grant Full Disk Access or add a disk image."
         } else {
             statusMessage = "Choose a disk, then browse its files."
+        }
+        // The engine comes back on the first disk, usually the internal one.
+        if let previous,
+           let index = DiskCatalog.index(of: previous, in: disks.map { (device: $0.device, serial: $0.serial) }),
+           index != selectedDiskIndex {
+            selectDisk(index)
         }
         openPendingImages()
     }

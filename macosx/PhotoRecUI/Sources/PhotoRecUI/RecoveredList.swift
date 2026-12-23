@@ -20,6 +20,10 @@ final class RecoveredList {
     var filter: Filter = .all {
         didSet { updateVisibleFiles() }
     }
+    /// The clicked column header; empty keeps the order the files were found in.
+    var sortOrder: [KeyPathComparator<RecoveredFile>] = [] {
+        didSet { updateVisibleFiles() }
+    }
 
     var selected: RecoveredFile? {
         guard let selection else { return nil }
@@ -65,6 +69,9 @@ final class RecoveredList {
         case .all: visible = files
         case .category(let category): visible = files.filter { RecoveryCategory.matching($0.type) == category }
         case .fileType(let ext): visible = files.filter { $0.type == ext }
+        }
+        if !sortOrder.isEmpty {
+            visible.sort(using: sortOrder)
         }
         if let selection, !visible.contains(where: { $0.url == selection }) {
             self.selection = nil

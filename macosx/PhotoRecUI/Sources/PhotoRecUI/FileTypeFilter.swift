@@ -32,6 +32,25 @@ enum FileTypePreset: String, CaseIterable, Identifiable {
         case .archives: "zip, rar, 7z, gz, bz2, xz, tar, cab"
         }
     }
+
+    /// Whether the extensions field already keeps this whole preset.
+    /// `everything` is selected only while the field is empty.
+    func isSelected(in text: String) -> Bool {
+        let kept = Set(FileTypeFilter.parse(text))
+        return self == .everything ? kept.isEmpty : kept.isSuperset(of: FileTypeFilter.parse(extensions))
+    }
+
+    /// The field after clicking this preset: adds or removes its extensions and
+    /// leaves the others alone. `everything` clears the field.
+    func toggled(in text: String) -> String {
+        guard self != .everything else { return "" }
+        let kept = FileTypeFilter.parse(text)
+        let own = FileTypeFilter.parse(extensions)
+        let result = isSelected(in: text)
+            ? kept.filter { !own.contains($0) }
+            : kept + own.filter { !kept.contains($0) }
+        return result.joined(separator: ", ")
+    }
 }
 
 enum FileTypeFilter {

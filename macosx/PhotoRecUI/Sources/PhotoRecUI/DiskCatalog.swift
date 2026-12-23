@@ -41,10 +41,20 @@ enum DiskCatalog {
         return result
     }
 
-    /// True for the Mac's own storage. A disk macOS cannot describe counts too, to stay careful.
+    /// True for the Mac's own storage. A connected disk macOS cannot describe counts too,
+    /// to stay careful; one that has been disconnected does not.
     static func isInternal(_ device: String) -> Bool {
-        guard let bsdName = bsdName(of: device) else { return false }
+        guard let bsdName = bsdName(of: device),
+              FileManager.default.fileExists(atPath: device) else { return false }
         return kind(description(of: physicalDisk(of: bsdName) ?? bsdName)) == .internalDisk
+    }
+
+    /// Where the disk selected before a refresh is now. The serial number finds a drive
+    /// that reconnected under another device name.
+    static func index(of previous: (device: String, serial: String),
+                      in disks: [(device: String, serial: String)]) -> Int? {
+        disks.firstIndex { $0 == previous }
+            ?? (previous.serial.isEmpty ? nil : disks.firstIndex { $0.serial == previous.serial })
     }
 
     private static func kind(_ info: [CFString: Any]?) -> DiskKind {
