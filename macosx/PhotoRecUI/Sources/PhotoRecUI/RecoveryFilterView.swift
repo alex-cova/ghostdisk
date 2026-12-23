@@ -33,6 +33,7 @@ struct RecoveryFilterView: View {
                     .disabled(!FileTypeFilter.parse(model.keepExtensions).isEmpty)
                     .help("Clear the extensions field to choose format families.")
             }
+            IgnoreFilterView()
             Toggle("Skip small files, such as icons and thumbnails", isOn: $model.skipSmallFiles)
             if model.skipSmallFiles {
                 HStack {
@@ -59,26 +60,9 @@ struct RecoveryFilterView: View {
     private var presets: some View {
         ForEach(FileTypePreset.allCases) { preset in
             let isOn = model.keepExtensions == preset.extensions
-            Button {
+            FilterChip(title: preset.rawValue, symbol: preset.symbol, isOn: isOn) {
                 model.keepExtensions = preset.extensions
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: isOn ? "checkmark" : preset.symbol)
-                        .accessibilityHidden(true)
-                    Text(preset.rawValue).lineLimit(1)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                .background(isOn ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.09), in: Capsule())
-                .overlay {
-                    if isOn { Capsule().strokeBorder(.tint, lineWidth: 1) }
-                }
-                .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(isOn ? .isSelected : [])
         }
     }
 }

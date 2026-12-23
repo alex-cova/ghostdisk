@@ -37,8 +37,11 @@ public:
   int addDiskImage(const char *path);
 
   void setKeepExtensions(const char *comma_separated);
+  void setIgnoreExtensions(const char *comma_separated);
   void setMinimumSize(uint64_t bytes);
   void updateKeepFilter();
+  void setScanOrder(bool random, double start);
+  void scanMap(uint8_t out[PHOTOREC_MAP_BLOCKS]) const;
   int fileFormatCount() const;
   int fileFormatInfo(int index, photorec_file_format_t *out) const;
   int fileFormatSetEnabled(int index, int enabled);
@@ -81,6 +84,10 @@ private:
   void selectDisk(disk_t *disk);
   int runPhotorec(alloc_data_t *list_search_space, int resume);
   void emitProgress();
+  pstatus_t scanInOrder(alloc_data_t *list_search_space);
+  void applyScanOrder(alloc_data_t *list_search_space);
+  void saveCheckpoint(alloc_data_t *list_search_space);
+  void updateCoverage();
   void refreshStatsSnapshot();
   bool waitForDestinationRetry(pstatus_t reason);
   int prepareResume(alloc_data_t *list_search_space);
@@ -113,6 +120,21 @@ private:
   bool continue_ready_;
   bool continue_cancel_;
   char *saved_cmd_;
+
+  bool random_order_ = false;
+  double start_fraction_ = 0;
+  /* Set by the block size pass, so only a scan that has not begun is reordered. */
+  bool apply_order_ = false;
+  /* Areas still to be read after the current one, in scan order. */
+  alloc_data_t pending_;
+  /* What is left of the areas already read. */
+  alloc_data_t done_;
+  alloc_data_t *current_list_ = nullptr;
+  uint64_t segment_reached_ = 0;
+  time_t next_checkpoint_ = 0;
+  mutable std::mutex map_mutex_;
+  uint8_t map_[PHOTOREC_MAP_BLOCKS] = {};
+  uint64_t scanned_bytes_ = 0;
 };
 
 #endif

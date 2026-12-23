@@ -23,14 +23,8 @@ struct FileContentView: View {
                 MediaPreviewView(url: url)
             case .pdf:
                 PDFPreviewView(url: url)
-            case .unreadable:
-                ContentUnavailableView(
-                    "Cannot Open This File", systemImage: "exclamationmark.triangle",
-                    description: Text("It may be damaged or only partly recoverable."))
-            case .unsupported:
-                ContentUnavailableView(
-                    "No Preview", systemImage: "doc",
-                    description: Text("Recover the file to open it in another app."))
+            case .hex:
+                HexView(url: url)
             case nil:
                 ProgressView()
             }

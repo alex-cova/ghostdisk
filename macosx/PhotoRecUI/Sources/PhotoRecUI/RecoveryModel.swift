@@ -66,6 +66,50 @@ final class RecoveryModel {
     var keepExtensions = UserDefaults.standard.string(forKey: "keepExtensions") ?? "" {
         didSet { UserDefaults.standard.set(keepExtensions, forKey: "keepExtensions") }
     }
+    var scanOrder = ScanOrder.beginning
+    /// Where a "from a position" scan starts.
+    var scanStartPercent = 50.0
+    /// Ids of the ignore sets that are switched on.
+    var activeIgnoreSets = Set(UserDefaults.standard.stringArray(forKey: "activeIgnoreSets") ?? []) {
+        didSet { UserDefaults.standard.set(activeIgnoreSets.sorted(), forKey: "activeIgnoreSets") }
+    }
+    /// Ignore sets the user saved, listed after the built-in ones.
+    var customIgnoreSets = IgnoreSet.load() {
+        didSet { IgnoreSet.save(customIgnoreSets) }
+    }
+    /// Extensions to ignore that are not saved as a set.
+    var ignoreExtensions = UserDefaults.standard.string(forKey: "ignoreExtensions") ?? "" {
+        didSet { UserDefaults.standard.set(ignoreExtensions, forKey: "ignoreExtensions") }
+    }
+
+    /// Everything the next scan ignores, from the active sets and the typed extensions.
+    var ignoredExtensions: Set<String> {
+        let sets = (IgnoreSet.builtIn + customIgnoreSets).filter { activeIgnoreSets.contains($0.id) }
+        return Set((sets.map(\.extensions) + [ignoreExtensions]).flatMap(FileTypeFilter.parse))
+    }
+
+    func toggleIgnoreSet(_ set: IgnoreSet) {
+        if activeIgnoreSets.remove(set.id) == nil {
+            activeIgnoreSets.insert(set.id)
+        }
+    }
+
+    /// Saves the typed extensions as a set of their own and switches it on.
+    func saveIgnoreSet(named name: String) {
+        let extensions = FileTypeFilter.parse(ignoreExtensions)
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, !extensions.isEmpty else { return }
+        let set = IgnoreSet(id: UUID().uuidString, name: name, extensions: extensions.joined(separator: ", "))
+        customIgnoreSets.append(set)
+        activeIgnoreSets.insert(set.id)
+        ignoreExtensions = ""
+    }
+
+    func deleteIgnoreSet(_ set: IgnoreSet) {
+        customIgnoreSets.removeAll { $0.id == set.id }
+        activeIgnoreSets.remove(set.id)
+    }
+
     @ObservationIgnored private var formatsBeforeFilter: [Bool]?
     var showAbout = false
     var showResumePrompt = false
@@ -398,10 +442,17 @@ final class RecoveryModel {
     /// message, if an extension is not one GhostDisk can recover.
     private func applyTypeFilter() -> Bool {
         guard let session else { return false }
-        let wanted = FileTypeFilter.parse(keepExtensions)
-        if wanted.isEmpty {
+        let ignored = ignoredExtensions
+        photorec_set_ignore_extensions(session, ignored.sorted().joined(separator: ","))
+        let requested = FileTypeFilter.parse(keepExtensions)
+        let wanted = requested.filter { !ignored.contains($0) }
+        if requested.isEmpty {
             photorec_set_keep_extensions(session, nil)
             return true
+        }
+        guard !wanted.isEmpty else {
+            statusMessage = "Every file type you chose to keep is also ignored."
+            return false
         }
         if formats.isEmpty {
             reloadFormats()
@@ -425,6 +476,7 @@ final class RecoveryModel {
     private func removeTypeFilter() {
         guard let session else { return }
         photorec_set_keep_extensions(session, nil)
+        photorec_set_ignore_extensions(session, nil)
         for (index, enabled) in (formatsBeforeFilter ?? []).enumerated() {
             _ = photorec_file_format_set_enabled(session, Int32(index), enabled ? 1 : 0)
         }
@@ -507,6 +559,8 @@ final class RecoveryModel {
         confirmDestinationConflict = false
         guard applyTypeFilter() else { return }
         photorec_set_minimum_size(session, minimumBytes)
+        photorec_set_scan_order(session, scanOrder == .random ? 1 : 0,
+                                scanOrder == .position ? scanStartPercent / 100 : 0)
         isRecovering = true
         isPaused = false
         progress = 0
@@ -663,20 +717,17 @@ final class RecoveryModel {
     }
 
     fileprivate func applyProgress(_ p: photorec_progress_t) {
+        var map = [UInt8](repeating: 0, count: ScanMonitor.blockCount)
+        photorec_scan_map(session, &map)
         monitor.record(offset: p.offset_bytes, partitionOffset: p.partition_offset_bytes,
-                       size: p.partition_size_bytes, sectorSize: p.sector_size, pass: p.pass)
+                       size: p.partition_size_bytes, sectorSize: p.sector_size, pass: p.pass,
+                       scanned: p.scanned_bytes, readBlocks: map.map { $0 != 0 })
         findingOffset = p.status == 0
         isPaused = p.paused != 0
         if findingOffset {
             progress = min(1, Double(p.files_recovered) / 10.0)
         } else if p.partition_size_bytes > 0 {
-            let scanned: UInt64
-            if p.offset_bytes > p.partition_offset_bytes {
-                scanned = min(p.offset_bytes - p.partition_offset_bytes, p.partition_size_bytes)
-            } else {
-                scanned = 0
-            }
-            progress = min(1, Double(scanned) / Double(p.partition_size_bytes))
+            progress = min(1, Double(p.scanned_bytes) / Double(p.partition_size_bytes))
         }
         if phase == .stopping {
             // Keep the stopping message.

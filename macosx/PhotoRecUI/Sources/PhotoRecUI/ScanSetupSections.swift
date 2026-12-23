@@ -77,6 +77,7 @@ struct ScanSetupSections: View {
                 Toggle("Group recovered files into folders by extension", isOn: $model.groupByType)
             }
             Divider()
+            ScanOrderView()
             DisclosureGroup("Scan options", isExpanded: $showOptions) {
                 VStack(alignment: .leading, spacing: 12) {
                     Picker("File system", selection: $model.modeExt2) {

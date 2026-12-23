@@ -230,6 +230,24 @@ void photorec_set_keep_extensions(photorec_session_t *session, const char *comma
     session->engine.setKeepExtensions(comma_separated);
 }
 
+void photorec_set_ignore_extensions(photorec_session_t *session, const char *comma_separated)
+{
+  if (session)
+    session->engine.setIgnoreExtensions(comma_separated);
+}
+
+void photorec_set_scan_order(photorec_session_t *session, int random, double start)
+{
+  if (session)
+    session->engine.setScanOrder(random != 0, start);
+}
+
+void photorec_scan_map(photorec_session_t *session, uint8_t out[PHOTOREC_MAP_BLOCKS])
+{
+  if (session)
+    session->engine.scanMap(out);
+}
+
 void photorec_set_minimum_size(photorec_session_t *session, uint64_t bytes)
 {
   if (session)

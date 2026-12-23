@@ -45,7 +45,12 @@ typedef struct {
   int status;
   int paused;
   unsigned int sector_size;
+  /* Bytes of the partition this pass has covered, in whatever order. */
+  uint64_t scanned_bytes;
 } photorec_progress_t;
+
+/* Squares of the block map returned by photorec_scan_map. */
+#define PHOTOREC_MAP_BLOCKS 600
 
 typedef struct {
   char extension[16];
@@ -90,6 +95,23 @@ int photorec_selected_partition_index(const photorec_session_t *session);
 /* Keep only recovered files with these extensions ("jpg,docx"); others are
  * deleted as soon as they are identified. NULL or "" keeps everything. */
 void photorec_set_keep_extensions(photorec_session_t *session, const char *comma_separated);
+
+/* Recovered files with these extensions ("exe,dll") are deleted, even if they
+ * are also in the keep list. NULL or "" ignores nothing. */
+void photorec_set_ignore_extensions(photorec_session_t *session, const char *comma_separated);
+
+/* Recovered files with these extensions ("exe,dll") are deleted, even if they
+ * are also in the keep list. NULL or "" ignores nothing. */
+void photorec_set_ignore_extensions(photorec_session_t *session, const char *comma_separated);
+
+/* The order the next new scan reads the partition in. A resumed scan keeps the
+ * order it was saved with.
+ * random: 1 = read pieces of the partition in random order
+ * start: otherwise, begin this far in (0 to 1), then come back for the rest */
+void photorec_set_scan_order(photorec_session_t *session, int random, double start);
+
+/* Sets out[i] to 1 if square i of PHOTOREC_MAP_BLOCKS has been read. */
+void photorec_scan_map(photorec_session_t *session, uint8_t out[PHOTOREC_MAP_BLOCKS]);
 
 /* Recovered files smaller than this are deleted. 0 keeps every size. */
 void photorec_set_minimum_size(photorec_session_t *session, uint64_t bytes);

@@ -3,6 +3,8 @@ import SwiftUI
 /// The partition as a grid, read left to right and top to bottom.
 struct BlockMapView: View {
     let blocks: [ScanMonitor.Block]
+    /// Called with the square that was clicked.
+    var onSelect: ((Int) -> Void)?
 
     private let columns = 60
 
@@ -18,6 +20,20 @@ struct BlockMapView: View {
                 context.fill(path, with: .style(style(block)))
                 if block == .reading {
                     context.stroke(path, with: .foreground, lineWidth: 2)
+                }
+            }
+        }
+        .overlay {
+            if let onSelect {
+                GeometryReader { geometry in
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { point in
+                            let rows = (blocks.count + columns - 1) / columns
+                            let column = min(max(Int(point.x / geometry.size.width * Double(columns)), 0), columns - 1)
+                            let row = min(max(Int(point.y / geometry.size.height * Double(rows)), 0), rows - 1)
+                            onSelect(min(row * columns + column, blocks.count - 1))
+                        }
                 }
             }
         }

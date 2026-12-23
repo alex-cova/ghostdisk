@@ -26,31 +26,33 @@ final class ScanMonitor {
     private(set) var fileBlocks: Set<Int> = []
 
     @ObservationIgnored private var partitionOffset: UInt64 = 0
-    /// Furthest point reached in this pass; the engine steps back to retry files.
-    private(set) var reached: UInt64 = 0
+    /// Bytes this pass has covered, in whatever order it reads them.
+    private(set) var scanned: UInt64 = 0
+    /// Which squares of the map have been read.
+    private(set) var readBlocks = Array(repeating: false, count: blockCount)
     @ObservationIgnored private var started = ContinuousClock.now
     @ObservationIgnored private var lastMoved = ContinuousClock.now
     @ObservationIgnored private var samples: [(time: ContinuousClock.Instant, position: UInt64)] = []
 
     var remaining: Duration? {
-        guard isRunning, speed > 0, total > reached else { return nil }
-        return .seconds(Double(total - reached) / speed)
+        guard isRunning, speed > 0, total > scanned else { return nil }
+        return .seconds(Double(total - scanned) / speed)
     }
 
     var blocks: [Block] {
         guard total > 0 else { return Array(repeating: .waiting, count: Self.blockCount) }
-        let done = block(at: reached)
         let current = block(at: position)
         return (0..<Self.blockCount).map { index in
             if isRunning && index == current { return .reading }
             if fileBlocks.contains(index) { return .hasFiles }
-            return index < done || reached >= total ? .scanned : .waiting
+            return readBlocks[index] ? .scanned : .waiting
         }
     }
 
     func start() {
         position = 0
-        reached = 0
+        scanned = 0
+        readBlocks = Array(repeating: false, count: Self.blockCount)
         total = 0
         pass = 0
         speed = 0
@@ -63,22 +65,25 @@ final class ScanMonitor {
         isRunning = true
     }
 
-    func record(offset: UInt64, partitionOffset: UInt64, size: UInt64, sectorSize: UInt32, pass: UInt32) {
+    func record(offset: UInt64, partitionOffset: UInt64, size: UInt64, sectorSize: UInt32, pass: UInt32,
+                scanned: UInt64, readBlocks: [Bool]) {
         guard isRunning else { return }
         if pass != self.pass {
-            reached = 0
             samples = []
         }
         self.pass = pass
         self.partitionOffset = partitionOffset
         self.sectorSize = UInt64(max(sectorSize, 1))
         total = size
+        self.scanned = min(scanned, size)
+        self.readBlocks = readBlocks
+        // Between areas the engine reports no position.
+        guard offset != UInt64.max else { return }
         let new = min(offset > partitionOffset ? offset - partitionOffset : 0, size)
         if new != position {
             lastMoved = .now
         }
         position = new
-        reached = max(reached, new)
     }
 
     /// Called a few times a second, so time moves even when the drive does not answer.
@@ -87,11 +92,13 @@ final class ScanMonitor {
         let now = ContinuousClock.now
         elapsed = .seconds((now - started).components.seconds)
         stalled = Int((now - lastMoved).components.seconds)
-        samples.append((now, reached))
+        // A resumed scan must not count what it had already read towards its speed.
+        guard total > 0 else { return }
+        samples.append((now, scanned))
         samples.removeAll { now - $0.time > .seconds(15) }
-        if let first = samples.first, now - first.time >= .seconds(2), reached >= first.position {
+        if let first = samples.first, now - first.time >= .seconds(2), scanned >= first.position {
             let seconds = Double((now - first.time).components.seconds)
-            speed = seconds > 0 ? Double(reached - first.position) / seconds : 0
+            speed = seconds > 0 ? Double(scanned - first.position) / seconds : 0
         }
     }
 
@@ -107,7 +114,8 @@ final class ScanMonitor {
     func finish(completed: Bool) {
         tick()
         if completed {
-            reached = total
+            scanned = total
+            readBlocks = Array(repeating: true, count: Self.blockCount)
             position = total
         }
         isRunning = false

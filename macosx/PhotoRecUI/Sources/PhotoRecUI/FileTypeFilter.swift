@@ -41,7 +41,7 @@ enum FileTypeFilter {
         "cr2": "tif", "nef": "tif", "dng": "tif", "arw": "tif", "dcr": "tif", "pef": "tif", "sr2": "tif",
         "webp": "riff", "avi": "riff", "wav": "riff", "wmv": "asf", "wma": "asf",
         "docx": "zip", "xlsx": "zip", "pptx": "zip", "odt": "zip", "ods": "zip", "odp": "zip",
-        "pages": "zip", "numbers": "zip", "epub": "zip", "apk": "zip", "jar": "zip",
+        "pages": "zip", "numbers": "zip", "epub": "zip", "apk": "zip", "jar": "zip", "dll": "exe",
         "xls": "doc", "ppt": "doc", "msg": "doc", "vsd": "doc",
         "rtf": "tx?", "webm": "mkv", "mts": "m2ts",
     ]
@@ -54,6 +54,19 @@ enum FileTypeFilter {
             .filter { !$0.isEmpty }
             .map(String.init)
     }
+
+    /// The extension, or for a name without one, a known type after its last "_":
+    /// "f0018162_bootmgr_exe" is an exe. Other suffixes are part of the name.
+    static func type(of fileName: String) -> String {
+        let fileExtension = (fileName as NSString).pathExtension.lowercased()
+        guard fileExtension.isEmpty, let mark = fileName.lastIndex(of: "_") else { return fileExtension }
+        let suffix = fileName[fileName.index(after: mark)...].lowercased()
+        return suffixTypes.contains(suffix) ? suffix : ""
+    }
+
+    private static let suffixTypes: Set<String> = Set(
+        (FileTypePreset.allCases.map(\.extensions) + IgnoreSet.builtIn.map(\.extensions)).flatMap(parse)
+    ).union(families.keys).union(["sys"])
 
     static func family(of fileExtension: String) -> String {
         families[fileExtension] ?? fileExtension

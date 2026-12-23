@@ -90,10 +90,24 @@ static void prepare_work_directory(void)
   log_open("photorec.log", TD_LOG_APPEND, &log_errno);
 }
 
-/* Lower-case extensions to keep, as ",jpg,png,". Empty keeps everything. */
+/* Lower-case extensions, as ",jpg,png,". An empty g_keep keeps everything. */
 static std::string g_keep;
+/* Extensions never kept, even when g_keep lists them. */
+static std::string g_ignore;
 /* Recovered files smaller than this many bytes are not kept. */
 static uint64_t g_min_size = 0;
+
+static std::string extension_list(const char *comma_separated)
+{
+  std::string list;
+  if (comma_separated != NULL && comma_separated[0] != '\0') {
+    list = ",";
+    for (const char *c = comma_separated; *c != '\0'; c++)
+      list += (char)tolower((unsigned char)*c);
+    list += ",";
+  }
+  return list;
+}
 
 static int keep_wanted_extension(const char *filename)
 {
@@ -102,29 +116,34 @@ static int keep_wanted_extension(const char *filename)
     if (stat(filename, &info) == 0 && (uint64_t)info.st_size < g_min_size)
       return 0;
   }
-  if (g_keep.empty())
-    return 1;
-  const char *dot = strrchr(filename, '.');
-  if (dot == NULL || strchr(dot, '/') != NULL)
+  const char *slash = strrchr(filename, '/');
+  const char *name = slash != NULL ? slash + 1 : filename;
+  /* Without an extension, the last "_" suffix is the type: PhotoRec can name
+   * a program "f0018162_bootmgr_exe". */
+  const char *mark = strrchr(name, '.');
+  if (mark == NULL)
+    mark = strrchr(name, '_');
+  const std::string extension = extension_list(mark != NULL ? mark + 1 : NULL);
+  if (extension.empty())
+    return g_keep.empty();
+  if (g_ignore.find(extension) != std::string::npos)
     return 0;
-  std::string extension = ",";
-  for (const char *c = dot + 1; *c != '\0'; c++)
-    extension += (char)tolower((unsigned char)*c);
-  extension += ",";
-  return g_keep.find(extension) != std::string::npos;
+  return g_keep.empty() || g_keep.find(extension) != std::string::npos;
 }
 
 void PhotorecEngine::setKeepExtensions(const char *comma_separated)
 {
   if (isRunning())
     return;
-  g_keep.clear();
-  if (comma_separated != NULL && comma_separated[0] != '\0') {
-    g_keep = ",";
-    for (const char *c = comma_separated; *c != '\0'; c++)
-      g_keep += (char)tolower((unsigned char)*c);
-    g_keep += ",";
-  }
+  g_keep = extension_list(comma_separated);
+  updateKeepFilter();
+}
+
+void PhotorecEngine::setIgnoreExtensions(const char *comma_separated)
+{
+  if (isRunning())
+    return;
+  g_ignore = extension_list(comma_separated);
   updateKeepFilter();
 }
 
@@ -138,7 +157,7 @@ void PhotorecEngine::setMinimumSize(uint64_t bytes)
 
 void PhotorecEngine::updateKeepFilter()
 {
-  photorec_keep_file = g_keep.empty() && g_min_size == 0 ? NULL : keep_wanted_extension;
+  photorec_keep_file = g_keep.empty() && g_ignore.empty() && g_min_size == 0 ? NULL : keep_wanted_extension;
 }
 
 const char *PhotorecEngine::logPath()
@@ -186,6 +205,7 @@ PhotorecEngine::~PhotorecEngine()
   requestStop();
   photorec_keep_file = NULL;
   g_keep.clear();
+  g_ignore.clear();
   g_min_size = 0;
   if (g_log_engine == this) {
     log_set_json_handler(NULL, 0);
@@ -312,7 +332,9 @@ void PhotorecEngine::emitProgress()
     return;
   photorec_progress_t p;
   memset(&p, 0, sizeof(p));
+  updateCoverage();
   p.offset_bytes = params_->offset;
+  p.scanned_bytes = scanned_bytes_;
   p.partition_offset_bytes = params_->partition->part_offset;
   p.partition_size_bytes = params_->partition->part_size;
   p.sector_size = params_->disk != NULL ? params_->disk->sector_size : 512;
@@ -809,6 +831,15 @@ int PhotorecEngine::runPhotorec(alloc_data_t *list_search_space, int resume)
       params_->status = STATUS_EXT2_OFF;
   }
   params_->dir_num = photorec_mkdir(params_->recup_dir, params_->dir_num);
+  TD_INIT_LIST_HEAD(&pending_.list);
+  TD_INIT_LIST_HEAD(&done_.list);
+  apply_order_ = false;
+  next_checkpoint_ = time(NULL) + 5 * 60;
+  {
+    std::lock_guard<std::mutex> lock(map_mutex_);
+    memset(map_, 0, sizeof(map_));
+    scanned_bytes_ = 0;
+  }
   for (params_->pass = 0; params_->status != STATUS_QUIT; params_->pass++) {
     if (stopRequested()) {
       ind_stop = PSTATUS_STOP;
@@ -820,6 +851,7 @@ int PhotorecEngine::runPhotorec(alloc_data_t *list_search_space, int resume)
         break;
       case STATUS_FIND_OFFSET: {
         uint64_t start_offset = 0;
+        apply_order_ = true;
         if (blocksize_is_known > 0) {
           ind_stop = PSTATUS_OK;
           if (!td_list_empty(&list_search_space->list))
@@ -838,7 +870,7 @@ int PhotorecEngine::runPhotorec(alloc_data_t *list_search_space, int resume)
       case STATUS_EXT2_OFF_BF:
         break;
       default:
-        ind_stop = photorec_aux(list_search_space);
+        ind_stop = scanInOrder(list_search_space);
         break;
     }
     session_save(list_search_space, params_, options_);
@@ -863,6 +895,7 @@ int PhotorecEngine::runPhotorec(alloc_data_t *list_search_space, int resume)
   }
   refreshStatsSnapshot();
   free_search_space(list_search_space);
+  free_search_space(&done_);
   free_header_check();
   free(params_->file_stats);
   params_->file_stats = NULL;
