@@ -1,8 +1,12 @@
+<img src="macosx/PhotoRecUI/Resources/GhostDisk.png" width="128" alt="GhostDisk logo">
+
 # GhostDisk
 
 Native macOS app for recovering lost files (PhotoRec) and lost partitions (TestDisk). The [MCP server](macosx/MCPServer/README.md) uses the same recovery engines.
 
 ![GhostDisk showing the Recover Files screen for a disk image](screenshots/screenshot-1.png)
+
+![GhostDisk scan in progress showing the scan dashboard and recovered files list](screenshots/screenshot-2.png)
 
 ## Requirements
 
